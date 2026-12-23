@@ -78,8 +78,9 @@ flowchart LR
   A[index.html<br>toda la interfaz] <-->|puente Native| B[MainActivity<br>apps, música, permisos]
   B --> C[Widgets<br>widgets de otras apps]
   B --> D[FormaWallpaper<br>fondo de Android]
-  D --> E[Projector<br>recorta el video con OpenGL]
-  D -->|muestras de color| A
+  B --> F[Beat<br>dibuja la música con OpenGL]
+  G[FilmPrep<br>prepara el video una vez] --> D
+  D -->|colores de cada escena| A
 ```
 
 La interfaz es una sola página, [`index.html`](index.html). En el navegador es una simulación; dentro de la app, un `WebView` muestra esa misma página y un puente en Java le da las apps, la música y los widgets reales. No usa librerías externas.
@@ -101,8 +102,8 @@ mkdir -p evidence && node check.cjs
 
 ## Estado
 
-Versión 1.0.1. Lo que conviene saber:
+Versión 1.1. Lo que conviene saber:
 
 - El widget de clima todavía es una muestra: en el celular dice «Próximamente».
-- Con un video de fondo y música sonando, gasta bastante más que con una imagen fija.
+- Un video gasta más que una imagen fija, y bastante más si no activas el fondo de Forma en **Estilo → También en Recientes**. Al elegirlo, Forma lo recorta a tu pantalla y le quita el audio una sola vez.
 - Tras actualizar la app, Android puede dejar apagado el fondo de Forma. Si pasa, Forma avisa y ofrece ponerlo de nuevo.
