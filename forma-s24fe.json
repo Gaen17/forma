@@ -1,0 +1,205 @@
+{
+ "app": "forma",
+ "version": 2,
+ "device": {
+  "name": "Galaxy S24 FE",
+  "width": 1080,
+  "height": 2340
+ },
+ "wallpaper": 0,
+ "image": null,
+ "media": null,
+ "mediaName": "",
+ "adaptive": true,
+ "color": 0,
+ "tint": true,
+ "shade": 0,
+ "clock": "dot",
+ "hand": "both",
+ "keys": "hidden",
+ "open": "split",
+ "motion": "calm",
+ "gap": 7,
+ "round": 18,
+ "solid": 36,
+ "labels": true,
+ "format": true,
+ "barClock": false,
+ "screens": [
+  {
+   "dir": "col",
+   "ratio": 0.25,
+   "a": {
+    "id": "t1",
+    "kind": "clock",
+    "tone": "clear",
+    "apps": []
+   },
+   "b": {
+    "dir": "col",
+    "ratio": 0.55,
+    "a": {
+     "dir": "row",
+     "ratio": 0.42,
+     "a": {
+      "dir": "col",
+      "ratio": 0.6,
+      "a": {
+       "id": "t2",
+       "kind": "weather",
+       "tone": "accent",
+       "apps": []
+      },
+      "b": {
+       "id": "t3",
+       "kind": "battery",
+       "tone": "glass",
+       "apps": []
+      }
+     },
+     "b": {
+      "id": "t4",
+      "kind": "apps",
+      "tone": "glass",
+      "apps": [
+       "Phone",
+       "Messages",
+       "Camera",
+       "Chrome"
+      ]
+     }
+    },
+    "b": {
+     "dir": "row",
+     "ratio": 0.68,
+     "a": {
+      "id": "t5",
+      "kind": "music",
+      "tone": "soft",
+      "apps": []
+     },
+     "b": {
+      "dir": "col",
+      "ratio": 0.5,
+      "a": {
+       "id": "t6",
+       "kind": "apps",
+       "tone": "glass",
+       "apps": [
+        "Spotify"
+       ]
+      },
+      "b": {
+       "id": "t7",
+       "kind": "apps",
+       "tone": "accent",
+       "apps": [
+        "Maps"
+       ]
+      }
+     }
+    }
+   }
+  },
+  {
+   "dir": "col",
+   "ratio": 0.34,
+   "a": {
+    "id": "t8",
+    "kind": "calendar",
+    "tone": "soft",
+    "apps": []
+   },
+   "b": {
+    "dir": "row",
+    "ratio": 0.4,
+    "a": {
+     "id": "t9",
+     "kind": "clock",
+     "tone": "accent",
+     "apps": []
+    },
+    "b": {
+     "dir": "col",
+     "ratio": 0.7,
+     "a": {
+      "id": "t10",
+      "kind": "apps",
+      "tone": "glass",
+      "apps": [
+       "Gmail",
+       "Calendar",
+       "Notes",
+       "Keep",
+       "Files",
+       "Clock"
+      ]
+     },
+     "b": {
+      "id": "t11",
+      "kind": "weather",
+      "tone": "glass",
+      "apps": []
+     }
+    }
+   }
+  },
+  {
+   "dir": "col",
+   "ratio": 0.44,
+   "a": {
+    "id": "t12",
+    "kind": "music",
+    "tone": "accent",
+    "apps": []
+   },
+   "b": {
+    "dir": "row",
+    "ratio": 0.6,
+    "a": {
+     "id": "t13",
+     "kind": "apps",
+     "tone": "glass",
+     "apps": [
+      "YouTube",
+      "Netflix",
+      "Instagram",
+      "Discord",
+      "Reddit",
+      "Gallery"
+     ]
+    },
+    "b": {
+     "dir": "col",
+     "ratio": 0.62,
+     "a": {
+      "id": "t14",
+      "kind": "toggles",
+      "tone": "soft",
+      "apps": []
+     },
+     "b": {
+      "id": "t15",
+      "kind": "battery",
+      "tone": "glass",
+      "apps": []
+     }
+    }
+   }
+  }
+ ],
+ "theme": {
+  "colors": [
+   "#ffaf7a",
+   "#fdb953",
+   "#ffe5d5",
+   "#d5a58a",
+   "#ffcaab"
+  ],
+  "accent": "#ffaf7a",
+  "surface": "#1e130c",
+  "ink": "#faebe2",
+  "glow": "0 1px 7px #0006",
+  "light": false
+ }
+}

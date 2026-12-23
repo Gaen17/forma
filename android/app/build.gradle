@@ -1,0 +1,42 @@
+plugins { id 'com.android.application' }
+
+// The editor page is the launcher UI: one source for the browser and the phone.
+def page = tasks.register('copyPage', Copy) {
+    from rootProject.file('../index.html'), rootProject.file('../forma-s24fe.json')
+    into layout.buildDirectory.dir('page')
+}
+
+// The signing key lives outside the project, so it can never be published with it.
+def signing = new Properties()
+def signingFile = new File(System.getProperty('user.home'), '.config/forma/signing.properties')
+if (signingFile.exists()) signingFile.withInputStream { signing.load(it) }
+
+android {
+    namespace 'dev.forma.launcher'
+    compileSdk 34
+    buildToolsVersion '34.0.0'
+    defaultConfig {
+        applicationId 'dev.forma.launcher'
+        minSdk 33
+        targetSdk 34
+        versionCode 2
+        versionName '1.0.1'
+    }
+    if (signing.storeFile) {
+        signingConfigs {
+            release {
+                storeFile new File(signing.storeFile)
+                storePassword signing.storePassword
+                keyAlias signing.keyAlias
+                keyPassword signing.storePassword
+            }
+        }
+        buildTypes.release.signingConfig signingConfigs.release
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    sourceSets.main.assets.srcDir(layout.buildDirectory.dir('page'))
+}
+tasks.named('preBuild') { dependsOn page }
