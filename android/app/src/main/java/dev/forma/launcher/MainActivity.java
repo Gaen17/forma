@@ -801,6 +801,17 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void widgetsSeen(String ids) {
+            safely(() -> {
+                try {
+                    widgets.seen(ids);
+                } catch (JSONException e) {
+                    Log.w(TAG, "Bad widget list", e);
+                }
+            });
+        }
+
+        @JavascriptInterface
         public void touchWidget(int id, int action, float x, float y) {
             safely(() -> widgets.touch(id, action, x, y));
         }

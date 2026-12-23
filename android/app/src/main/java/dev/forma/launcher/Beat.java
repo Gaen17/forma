@@ -36,7 +36,7 @@ final class Beat extends SurfaceView implements SurfaceHolder.Callback {
     private static final int FRAME = 33, SILENT = 700, PICTURE = 72;
     private static final String VERTEX = "#version 300 es\nin vec2 at;void main(){gl_Position=vec4(at,0.,1.);}";
     private static final String FRAGMENT = "#version 300 es\nprecision highp float;out vec4 ink;\n"
-            + "uniform vec2 area,start,cells,dots;uniform float step,q,t,e,rows;uniform int look;uniform vec3 color,song;uniform float level[16];uniform sampler2D cover;\n"
+            + "uniform vec2 area,start,cells,dots;uniform float step,q,t,e,rows;uniform int look;uniform vec3 color,song;uniform float level[16],drop[73];uniform sampler2D cover;\n"
             + "const float PI=3.14159265;\n"
             + "float one(float v){return clamp(v,0.,1.);}\n"
             + "float b(float p){float i=one(p)*15.;int k=int(i);return mix(level[k],level[min(k+1,15)],i-float(k));}\n"
@@ -48,7 +48,7 @@ final class Beat extends SurfaceView implements SurfaceHolder.Callback {
             + " if(look==3){float u=x-(c-1.)/2.,v=y-(r-1.)/2.,d=length(vec2(u,v)),R=min(c,r)/2.;if(d>R)return -1.;if(d<R*.09)return 0.;if(d<R*.36)return 1.;return one(.08+.6*pow(abs(cos(atan(v,u)-t*2.2)),7.)+b((d/R-.36)/.64)*.5*e);}\n"
             + " if(look==4){float W=min(c,21.),u=x-(c-1.)/2.,v=y-(r-1.)/2.,a=floor(W/2.);if(abs(u)>a+.1||abs(v)>5.1)return -1.;if(abs(u)>a-.6||abs(v)>4.4)return .95;\n"
             + "  float reel=a*.48,p=abs(u)-reel,d=length(vec2(p,v+.5));if(d<2.7)return d<.6?0.:cos(3.*(atan(v+.5,u-sign(u)*reel)-t*2.4))>.1?1.:.22;return v>3.2&&abs(u)<a*.72?.12+.88*b((u/(a*.72)+1.)/2.)*e:.04;}\n"
-            + " if(look==5){float h=fract(abs(sin(x*91.7)*437.5)),p=fract(t*(.45+h*.5)+h*3.-y/r+4.);return one((1.-p*1.7)*e*(.3+b(h)*1.2));}\n"
+            + " if(look==5){float h=drop[int(x+.5)],p=fract(t*(.45+h*.5)+h*3.-y/r+4.);return one((1.-p*1.7)*e*(.3+b(h)*1.2));}\n"
             + " float n=min(c,r),u=(x-(c-n)/2.+.5)/n,v=(y-(r-n)/2.+.5)/n;if(u<0.||u>1.||v<0.||v>1.)return -1.;float d=length(vec2(u-.5,v-.5))*1.4;return one(.25+.7*abs(sin(d*song.x+song.y*u*3.)*cos(v*song.z))*(.5+b(d)*e));\n"
             + "}\n"
             + "void main(){vec2 p=vec2(gl_FragCoord.x,area.y-gl_FragCoord.y);ink=vec4(0.);\n"
@@ -214,6 +214,10 @@ final class Beat extends SurfaceView implements SurfaceHolder.Callback {
             colorAt = ink.uniform("color");
             songAt = ink.uniform("song");
             levelAt = ink.uniform("level");
+            // Each column of rain has its own character. The chip's sine is too rough to work it out the same as the page.
+            float[] drops = new float[73];
+            for (int i = 0; i < drops.length; i++) drops[i] = (float) (Math.abs(Math.sin(i * 91.7) * 437.5) % 1);
+            GLES20.glUniform1fv(ink.uniform("drop"), drops.length, drops, 0);
             int[] texture = new int[1];
             GLES20.glGenTextures(1, texture, 0);
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture[0]);

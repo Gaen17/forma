@@ -625,7 +625,7 @@ const {chromium} = require('playwright');
       window.Native={wallpaperStopped:()=>!!window.stopped,apps:()=>JSON.stringify([...real,...more].map(t=>({id:t.split('|')[0],name:t.split('|')[1]}))),design:()=>design,wallpaperOn:()=>!!window.wallOn,wallpaperPart:(...a)=>{calls.push(['wallpaperPart',...a]);return true},widgetIds:()=>JSON.stringify(window.placed||[]),widgets:()=>JSON.stringify([
         {id:'com.brave.browser/.W1',app:'com.brave.browser',name:'Buscador',about:'',w:4,h:1},{id:'com.brave.browser/.W2',app:'com.brave.browser',name:'Accesos',about:'',w:2,h:2},
         {id:'x.evil/.W',app:'x.evil',name:'<img src=x onerror=window.pwned=2>',about:'',w:2,h:2}]),defaults:()=>JSON.stringify({clock:'app.n1',browser:'com.brave.browser'})};
-      for(const k of ['askSound','addWidget','keepWidgets','sizeWidget','touchWidget','chooseWallpaper','seeThrough','wallpaperDone','wallpaperAt','music','musicSeen','open','openPlayer','batterySettings','info','playPause','askMusicAccess','toggle','save','bars'])window.Native[k]=(...a)=>calls.push([k,...a]);
+      for(const k of ['askSound','addWidget','keepWidgets','sizeWidget','touchWidget','chooseWallpaper','seeThrough','wallpaperDone','wallpaperAt','music','musicSeen','widgetsSeen','open','openPlayer','batterySettings','info','playPause','askMusicAccess','toggle','save','bars'])window.Native[k]=(...a)=>calls.push([k,...a]);
     },shipped);
     await n.route('https://forma.local/**', r=>r.fulfill({contentType:'image/png',body:Buffer.alloc(0)}));
     await n.goto(url);
@@ -833,6 +833,45 @@ const {chromium} = require('playwright');
     await n.locator('#file').setInputFiles({name:'loop2.webm',mimeType:'video/webm',buffer:clip});
     await n.waitForFunction(()=>calls.some(c=>c[0]==='chooseWallpaper'));
     assert.equal(await n.locator('video.film').count(),1,'Until it is confirmed, the page plays it');
+    // Hosted widgets on another screen, or under the app list, are not photographed again.
+    const watched = ()=>n.evaluate(()=>calls.filter(c=>c[0]==='widgetsSeen').at(-1)?.[1]);
+    await n.evaluate(()=>{window.placed=[4,5];set({screens:[[{...put(tile('host'),0,0,4,3),widget:4}],[{...put(tile('host'),0,0,4,3),widget:5}]]});go(1)});
+    assert.equal(await watched(),'[5]');
+    await n.evaluate(()=>openDrawer());assert.equal(await watched(),'[]');
+    await n.evaluate(()=>{closeDrawer();go(0)});assert.equal(await watched(),'[4]');
+    // Nothing listens on a screen without music.
+    assert.equal(await n.evaluate(()=>placeMusic.seen),false);
+    // Android draws the music with the formulas of the page: the same dots, look by look.
+    const java = fs.readFileSync('android/app/src/main/java/dev/forma/launcher/Beat.java','utf8');
+    const glsl = name=>[...java.match(new RegExp('String '+name+' = ([\\s\\S]*?);\\n'))[1].matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(m=>JSON.parse('"'+m[1]+'"')).join('');
+    const drift = await n.evaluate(({vertex,fragment})=>{
+      const W=300,H=180,D=2,t=5.3,e=.9,levels=Array.from({length:16},(_,i)=>.5+.45*Math.sin(i*1.7));
+      heard=levels;heardAt=performance.now()+1e6;
+      const made=()=>Object.assign(document.createElement('canvas'),{width:W*D,height:H*D}),g=made(),gl=g.getContext('webgl2',{premultipliedAlpha:true,preserveDrawingBuffer:true}),program=gl.createProgram();
+      for(const [kind,code] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]){const s=gl.createShader(kind);gl.shaderSource(s,code);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));gl.attachShader(program,s)}
+      gl.linkProgram(program);gl.useProgram(program);
+      gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+      const at=gl.getAttribLocation(program,'at'),u=x=>gl.getUniformLocation(program,x);gl.enableVertexAttribArray(at);gl.vertexAttribPointer(at,2,gl.FLOAT,false,0,0);
+      const out={},px=new Uint8ClampedArray(72*72*4).map((_,i)=>i%4===3?255:(i*37%256+(i>>7)*3)%256);
+      gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,72,72,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(px));
+      for(const f of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,f,gl.NEAREST);
+      const kept=song.cover;
+      [...Object.keys(LOOKS),'picture'].forEach((look,i)=>{
+        song.cover=look==='picture'?{n:72,px,made:new Map}:null;
+        const [want,unit]=LOOKS[look]||LOOKS.cover,step=Math.max(H/want,W/72),q=unit/want,down=Math.max(1,Math.floor(H/step)),across=Math.max(1,Math.floor(W/step));
+        gl.viewport(0,0,W*D,H*D);gl.uniform2f(u('area'),W*D,H*D);gl.uniform2f(u('start'),(W-(across-1)*step)/2*D,(H-(down-1)*step)/2*D);gl.uniform2f(u('cells'),(across-1)*q+1,(down-1)*q+1);gl.uniform2f(u('dots'),across,down);
+        gl.uniform1f(u('step'),step*D);gl.uniform1f(u('q'),q);gl.uniform1f(u('t'),t);gl.uniform1f(u('e'),e);gl.uniform1f(u('rows'),Math.min(72,Math.max(24,Math.round(H/2.2))));gl.uniform1i(u('look'),i);
+        gl.uniform3f(u('color'),1,.6,.3);gl.uniform3f(u('song'),song.a,song.b,song.c);gl.uniform1fv(u('level'),levels);gl.uniform1fv(u('drop'),Array.from({length:73},(_,i)=>Math.abs(Math.sin(i*91.7)*437.5)%1));gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+        const page=made(),x=page.getContext('2d');x.setTransform(D,0,0,D,0,0);paintLook(x,look==='picture'?'cover':look,W,H,t,e,'rgb(255 153 76.5)',1);
+        const flat=c=>{const f=made().getContext('2d');f.fillStyle='#204060';f.fillRect(0,0,W*D,H*D);f.drawImage(c,0,0);return f.getImageData(0,0,W*D,H*D).data},a=flat(page),b=flat(g);
+        let sum=0;for(let k=0;k<a.length;k++)sum+=Math.abs(a[k]-b[k]);
+        out[look]=+(sum/(a.length*.75)).toFixed(2);
+      });
+      song.cover=kept;heardAt=-1e9;heard=[];
+      return out;
+    },{vertex:glsl('VERTEX'),fragment:glsl('FRAGMENT')});
+    assert.ok(Object.keys(drift).length===8&&Object.entries(drift).every(([k,v])=>v<(k==='picture'?8:2)),'Android and the page draw the same music: '+JSON.stringify(drift));
+    if(process.env.SHOW)console.log(drift);
     console.log('Native OK');
 
     // First run: the guide builds the first draft and then teaches each gesture on the real screen.

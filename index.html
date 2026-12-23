@@ -1019,9 +1019,12 @@ function paintCover(ctx,w,h,t,e,share,b){
 /** On the phone, over a video, Android draws the music of a free tile itself: each drawing in the page repaints all of it.
     The page draws whenever tiles move, are edited or covered, and while there is no sound to follow. */
 let androidDraws=false;
+/** Tells Android what is in sight, so that nothing else works, and where it may draw the music. */
 function placeMusic(){
  if(!native)return;
  clearTimeout(placeMusic.timer);
+ const hosts=JSON.stringify(covered()||document.hidden?[]:screen().filter(t=>t.kind==='host').map(t=>t.widget));
+ if(hosts!==placeMusic.hosts)native.widgetsSeen(placeMusic.hosts=hosts);
  const seen=!document.hidden&&(!$('#mini').hidden||!covered()&&screen().some(t=>t.kind==='music'));
  if(seen!==placeMusic.seen)native.musicSeen(placeMusic.seen=seen);
  const t=seen&&through()&&!covered()&&!arranging&&!hold?.mode&&!lift?.up&&!windows.length&&speed()&&screen().find(t=>t.kind==='music'&&t.tone==='clear'&&t.shape!=='round');

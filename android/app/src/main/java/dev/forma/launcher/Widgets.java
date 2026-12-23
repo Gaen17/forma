@@ -51,6 +51,7 @@ final class Widgets {
     private static final String TAG = "Forma";
     private static final int HOST = 0x464F;
     private static final long REST = 400;
+    private final Set<Integer> seen = new HashSet<>();
 
     interface Page {
         void call(String js);
@@ -286,6 +287,19 @@ final class Widgets {
         view.changed();
     }
 
+    /** The widgets in sight. The others keep their last picture. */
+    void seen(String ids) throws JSONException {
+        seen.clear();
+        JSONArray list = new JSONArray(ids);
+        for (int i = 0; i < list.length(); i++) {
+            seen.add(list.getInt(i));
+            Live view = views.get(list.getInt(i));
+            if (view == null || !view.late) continue;
+            view.late = false;
+            view.changed();
+        }
+    }
+
     void touch(int id, int action, float x, float y) {
         Live view = views.get(id);
         if (view == null) return;
@@ -327,8 +341,9 @@ final class Widgets {
         private final int id;
         private final Runnable shot = this::take;
         private long downAt, takenAt;
-        private int look, version;
-        private boolean taking;
+        private int look;
+        private volatile int version;
+        private boolean taking, late;
 
         Live(Context context, int id) {
             super(context);
@@ -348,6 +363,10 @@ final class Widgets {
         }
 
         void changed() {
+            if (version > 0 && !seen.contains(id)) {
+                late = true; // its picture can wait until someone looks
+                return;
+            }
             if (main.hasCallbacks(shot)) return;
             main.postDelayed(shot, Math.max(60, takenAt + REST - SystemClock.uptimeMillis()));
         }
