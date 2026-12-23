@@ -192,6 +192,7 @@ final class Beat extends SurfaceView implements SurfaceHolder.Callback {
             } catch (RuntimeException e) {
                 Log.w("Forma", "Cannot draw music", e);
                 main.post(() -> {
+                    if (drawing != this) return; // it only lost a surface that was going away
                     placed = false; // the page goes on by itself
                     page.drawing(false);
                     stop();
@@ -257,15 +258,17 @@ final class Beat extends SurfaceView implements SurfaceHolder.Callback {
             GLES20.glUniform3fv(songAt, 1, song, 0);
             GLES20.glUniform1fv(levelAt, level.length, level, 0);
             ink.fill();
-            ink.show();
+            Ink.check(ink.show(), "frame");
             if (!told) main.post(() -> {
-                if (wanted) page.drawing(true);
+                if (wanted && drawing == this) page.drawing(true);
             });
             told = true;
             if (!sound && energy < .01f) {
                 told = false;
                 last = 0;
-                main.post(Beat.this::rest);
+                main.post(() -> {
+                    if (drawing == this) rest();
+                });
             } else pen.postDelayed(this, Math.max(1, FRAME - (SystemClock.uptimeMillis() - now)));
         }
     }

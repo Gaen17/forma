@@ -60,10 +60,21 @@ public class FormaWallpaper extends WallpaperService {
 
     private static final ExecutorService lab = Executors.newSingleThreadExecutor();
 
+    /** Counts the videos chosen, or left, so that work on an earlier one can tell it is late. Changes only under the lock. */
+    private static volatile int choice;
+
     /** A new picture or video takes the place of the old one. */
     static synchronized boolean replace(Context c, File part, boolean video) {
-        if (video && scenes(c).exists() && !scenes(c).delete()) return false;
-        return part.renameTo(video ? film(c) : still(c));
+        if (!video) return part.renameTo(still(c));
+        choice++;
+        if (scenes(c).exists() && !scenes(c).delete()) return false;
+        return part.renameTo(film(c));
+    }
+
+    /** From now on the wallpaper is the still picture. */
+    static synchronized void dropFilm(Context c) {
+        choice++;
+        for (File file : new File[]{film(c), scenes(c)}) if (file.exists() && !file.delete()) Log.w("Forma", "Cannot delete " + file.getName());
     }
 
     /** Prepares the video in the background, unless it was done before. The original plays until then. */
@@ -71,24 +82,29 @@ public class FormaWallpaper extends WallpaperService {
         Context c = any.getApplicationContext();
         lab.execute(() -> {
             File film = film(c), scenes = scenes(c), out = new File(film.getPath() + ".new"), notes = new File(scenes.getPath() + ".new");
-            if (!film.exists() || scenes.exists()) return;
-            long made = film.lastModified(), began = SystemClock.elapsedRealtime();
+            int mine;
+            synchronized (FormaWallpaper.class) {
+                if (!film.exists() || scenes.exists()) return;
+                mine = choice;
+            }
+            long began = SystemClock.elapsedRealtime();
             Rect screen = c.getSystemService(WindowManager.class).getMaximumWindowMetrics().getBounds();
             boolean fine = false;
             try {
-                FilmPrep.run(film, out, Math.min(screen.width(), screen.height()), Math.max(screen.width(), screen.height())).write(notes);
+                FilmPrep.run(film, out, Math.min(screen.width(), screen.height()), Math.max(screen.width(), screen.height()), () -> choice != mine).write(notes);
                 fine = true;
             } catch (IOException e) {
                 Log.w("Forma", "The video stays as it is", e);
             }
             synchronized (FormaWallpaper.class) {
-                if (film.lastModified() != made) return; // another one was chosen meanwhile, and its own turn comes next
                 try {
-                    if (fine) fine = out.renameTo(film) && notes.renameTo(scenes);
+                    if (choice != mine) fine = false; // something else was chosen meanwhile; a new video has its own turn
+                    else if (fine) fine = out.renameTo(film) && notes.renameTo(scenes);
                     else if (!scenes.createNewFile()) Log.w("Forma", "Already noted");
                 } catch (IOException e) {
                     Log.w("Forma", "Cannot note the video", e);
                 }
+                for (File file : new File[]{out, notes}) if (file.exists() && !file.delete()) Log.w("Forma", "Cannot delete " + file.getName());
             }
             Log.i("Forma", "Video prepared: " + fine + " in " + (SystemClock.elapsedRealtime() - began) + " ms");
             if (fine) new Handler(Looper.getMainLooper()).post(FormaWallpaper::refresh);
@@ -163,7 +179,7 @@ public class FormaWallpaper extends WallpaperService {
         public void onSurfaceCreated(SurfaceHolder holder) {
             super.onSurfaceCreated(holder);
             surface = true;
-            open();
+            if (film(FormaWallpaper.this).exists()) open(); // a still picture waits for the size, which comes next
         }
 
         @Override
@@ -307,14 +323,27 @@ public class FormaWallpaper extends WallpaperService {
             draw();
         }
 
+        private Thread pen;
+
+        /** Draws the still picture without holding the main thread. Whoever needs the surface next waits in release. */
         private void draw() {
-            Bitmap image = BitmapFactory.decodeFile(still(FormaWallpaper.this).getPath());
+            letGo();
             Surface out = getSurfaceHolder().getSurface();
-            if (image != null && out.isValid()) Ink.picture(out, image);
+            if (out.isValid()) pen = Ink.picture(out, still(FormaWallpaper.this));
+        }
+
+        private void letGo() {
+            try {
+                if (pen != null) pen.join(2000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            pen = null;
         }
 
         private void release() {
             ready = false;
+            letGo();
             main.removeCallbacks(this.next);
             if (player != null) player.release();
             player = null;

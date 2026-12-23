@@ -5,6 +5,7 @@ import android.media.MediaCodecInfo;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
 import android.media.MediaMuxer;
+import android.util.Log;
 import android.view.Surface;
 
 import java.io.File;
@@ -12,13 +13,17 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 
 /**
  * Makes a video ready to be a wallpaper, once: cut to the shape of the screen, no larger than it, at most 30 frames a
  * second and without sound. Android can then play it straight to the wallpaper, with no drawing of ours for each frame.
  */
 final class FilmPrep {
-    private static final int WAIT = 10_000, CLOSEST = 25_000; // microseconds
+    private static final int WAIT = 10_000, FRAME = 33_333, EARLY = 4_000; // microseconds
+    private static final long STUCK = TimeUnit.SECONDS.toNanos(8);
+    private final BooleanSupplier late;
+    private long moved = System.nanoTime();
     private final MediaExtractor from = new MediaExtractor();
     private final MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
     private MediaCodec decoder, encoder;
@@ -28,9 +33,16 @@ final class FilmPrep {
     private int track = -1;
     private boolean written;
 
-    /** Writes the new video and returns its scenes. Blocks for a while: never call it on the main thread. */
-    static Scenes run(File film, File out, int screenWidth, int screenHeight) throws IOException {
-        FilmPrep prep = new FilmPrep();
+    private FilmPrep(BooleanSupplier late) {
+        this.late = late;
+    }
+
+    /**
+     * Writes the new video and returns its scenes. Blocks for a while: never call it on the main thread. Gives up when
+     * late says nobody wants it any more, or when the codecs stop moving; a long video that goes on is fine.
+     */
+    static Scenes run(File film, File out, int screenWidth, int screenHeight, BooleanSupplier late) throws IOException {
+        FilmPrep prep = new FilmPrep(late);
         try {
             return prep.convert(film, out, screenWidth, screenHeight);
         } catch (RuntimeException e) { // codecs report almost everything this way
@@ -83,19 +95,21 @@ final class FilmPrep {
         decoder.start();
         to = new MediaMuxer(out.getPath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
 
-        long first = -1, kept = -1;
+        long first = -1, due = 0;
         boolean fed = false, decoded = false, done = false;
         while (!done) {
+            goOn();
             if (!fed) fed = feed();
             if (!decoded) {
                 int slot = decoder.dequeueOutputBuffer(info, WAIT);
                 if (slot >= 0) {
+                    moved = System.nanoTime();
                     decoded = (info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0;
                     if (first < 0) first = info.presentationTimeUs;
                     long time = info.presentationTimeUs - first;
-                    boolean keep = info.size > 0 && (kept < 0 || time - kept >= CLOSEST);
+                    boolean keep = info.size > 0 && time >= due - EARLY; // times wobble a little in ordinary videos
                     if (keep) {
-                        kept = time;
+                        due = Math.max(due + FRAME, time);
                         decoder.releaseOutputBuffer(slot, time * 1000);
                         await(drawn, failed);
                     } else decoder.releaseOutputBuffer(slot, false);
@@ -112,6 +126,7 @@ final class FilmPrep {
     private boolean feed() {
         int slot = decoder.dequeueInputBuffer(0);
         if (slot < 0) return false;
+        moved = System.nanoTime();
         int size = from.readSampleData(decoder.getInputBuffer(slot), 0);
         decoder.queueInputBuffer(slot, 0, Math.max(0, size), Math.max(0, from.getSampleTime()), size < 0 ? MediaCodec.BUFFER_FLAG_END_OF_STREAM : 0);
         if (size >= 0) from.advance();
@@ -125,6 +140,7 @@ final class FilmPrep {
             while (!drawn.tryAcquire(4, TimeUnit.MILLISECONDS)) {
                 if (failed[0] != null) throw new IOException(failed[0]);
                 if (System.nanoTime() > limit) throw new IOException("The drawing stopped");
+                goOn();
                 drain(0);
             }
         } catch (InterruptedException e) {
@@ -142,6 +158,7 @@ final class FilmPrep {
                 track = to.addTrack(encoder.getOutputFormat());
                 to.start();
             } else if (slot >= 0) {
+                moved = System.nanoTime();
                 ByteBuffer bytes = encoder.getOutputBuffer(slot);
                 if (piece.size > 0 && (piece.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
                     to.writeSampleData(track, bytes, piece);
@@ -153,20 +170,32 @@ final class FilmPrep {
         }
     }
 
+    private void goOn() throws IOException {
+        if (late.getAsBoolean()) throw new IOException("Another wallpaper was chosen");
+        if (System.nanoTime() - moved > STUCK) throw new IOException("The codecs stopped");
+    }
+
     /** Encoders want sizes in steps of 16; the small difference in shape cannot be seen. */
     private static int even(double size) {
         return Math.max(16, (int) Math.round(size / 16) * 16);
     }
 
     private void close() {
-        for (MediaCodec codec : new MediaCodec[]{decoder, encoder}) if (codec != null) codec.release();
-        if (projector != null) projector.release();
-        if (sheet != null) sheet.release();
+        // Each one on its own: a codec that fails to close must not keep the others open.
+        quietly(() -> decoder.release(), decoder);
+        quietly(() -> encoder.release(), encoder);
+        quietly(() -> projector.release(), projector);
+        quietly(() -> sheet.release(), sheet);
+        quietly(() -> to.release(), to);
+        quietly(from::release, from);
+    }
+
+    private static void quietly(Runnable close, Object what) {
+        if (what == null) return;
         try {
-            if (to != null) to.release();
-        } catch (RuntimeException e) { // a file without frames cannot be closed properly, and it is thrown away
-            android.util.Log.w("Forma", "Unfinished video", e);
+            close.run();
+        } catch (RuntimeException e) {
+            Log.w("Forma", "Cannot close " + what.getClass().getSimpleName(), e);
         }
-        from.release();
     }
 }

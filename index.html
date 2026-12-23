@@ -77,7 +77,7 @@ main{min-height:calc(100svh - 76px);display:flex;align-items:center;justify-cont
 .hosted img:not([src]){visibility:hidden}
 .glass{background:linear-gradient(160deg,#ffffff1c,#fff0 38%),color-mix(in srgb,var(--surface) var(--solid),transparent);backdrop-filter:blur(14px);box-shadow:inset 0 0 0 1px #ffffff14}
 .light .glass{background:color-mix(in srgb,var(--surface) max(var(--solid),84%),transparent)}
-.frost{--lens:linear-gradient(147deg,#ffffff75,#ffffff14 14%,#ffffff04 42%,#0001 78%,#ffffff50);background:var(--lens);backdrop-filter:blur(6px) saturate(1.5) brightness(.68);box-shadow:inset 0 0 0 1px #ffffff80}
+.frost{--lens:linear-gradient(147deg,#ffffff75,#ffffff0c 7%,#ffffff04 42%,#0001 78%,#ffffff30);--veil:var(--own,#0000);background:var(--lens),linear-gradient(var(--veil),var(--veil));backdrop-filter:blur(6px) saturate(1.5) brightness(.68);box-shadow:inset 0 0 0 1px #ffffff80}
 .tinted .frost{--icon:color-mix(in srgb,var(--accent) 62%,#fff)}
 .frost-dark .frost{color:#161513;--icon:#161513;--lens:linear-gradient(147deg,#fffe,#ffffff75 14%,#ffffff54 48%,#ffffff70 82%,#fffd);backdrop-filter:blur(6px) saturate(1.5) brightness(1.08)}
 .tinted.frost-dark .frost{--icon:color-mix(in oklab,var(--accent) 48%,#000)}
@@ -122,7 +122,8 @@ button.text{display:block;text-align:start;border-radius:6px;color:inherit}
 .frosted #strip .ico{--icon:var(--mark);display:grid;place-items:center;flex:none;width:calc(var(--size,30px)*1.24);height:calc(var(--size,30px)*1.24);border-radius:33%;background:var(--plate);box-shadow:inset 0 0 0 1px var(--rim)}
 .frosted #strip .ico>*{width:calc(var(--size,30px)*.72);height:calc(var(--size,30px)*.72)}
 /* Colors stay put while a video plays, so free text carries its own contrast. */
-#phone.moving:not(.frost-dark) .frost{backdrop-filter:blur(6px) saturate(1.5) brightness(.4)}
+#phone.moving:not(.frost-dark) .frost{--veil:#0000;backdrop-filter:blur(6px) saturate(1.5) brightness(.4)}
+#phone.moving.frost-dark .frost{--veil:#ffffff66}
 #phone.moving .glass{background:linear-gradient(160deg,#ffffff1c,#fff0 38%),color-mix(in srgb,var(--surface) max(var(--solid),64%),transparent)}
 /* One video for the whole phone: Android plays it as the wallpaper and Forma is see-through on top.
    Glass shows a tiny picture of it, sent a few times a second; enlarged, it is already soft, so no live blur is needed. */
@@ -135,7 +136,7 @@ html.through,.through :is(body,main,.stage,#frame,#phone){background:none}
 /* A still wallpaper is blurred once: a live blur is redone on every frame of the music drawings. */
 #phone.still:not(.moving) .tile.glass{--tint:color-mix(in srgb,var(--surface) var(--solid),transparent);background-image:linear-gradient(160deg,#ffffff1c,#fff0 38%),linear-gradient(var(--tint),var(--tint)),var(--still)}
 #phone.still.light:not(.moving) .tile.glass{--tint:color-mix(in srgb,var(--surface) max(var(--solid),84%),transparent)}
-#phone.still:not(.moving) .tile.frost{background-image:var(--lens),var(--still);background-position:0 0,var(--hx) var(--hy);background-size:auto,var(--hw) var(--hh)}
+#phone.still:not(.moving) .tile.frost{background-image:var(--lens),linear-gradient(var(--veil),var(--veil)),var(--still)}
 /* Over a video, each free tile takes light or dark ink from the part of the scene behind it. */
 .through .tile.clear[data-over=dark]{--ink:#fff;--icon:color-mix(in oklab,var(--accent) 45%,#fff)}
 .through .tile.clear[data-over=bright]{--ink:#161513;--icon:color-mix(in oklab,var(--accent) 45%,#000)}
@@ -1068,7 +1069,7 @@ function placeMusic(){
  if(hosts!==placeMusic.hosts)native.widgetsSeen(placeMusic.hosts=hosts);
  const seen=!document.hidden&&(!$('#mini').hidden||!covered()&&screen().some(t=>t.kind==='music'));
  if(seen!==placeMusic.seen)native.musicSeen(placeMusic.seen=seen);
- const t=seen&&through()&&!covered()&&!arranging&&!hold?.mode&&!lift?.up&&!windows.length&&speed()&&screen().find(t=>t.kind==='music'&&t.tone==='clear'&&t.shape!=='round');
+ const t=seen&&through()&&!covered()&&!arranging&&!hold?.mode&&!lift?.up&&!windows.length&&speed()&&screen().filter(t=>t.kind==='music').length===1&&screen().find(t=>t.kind==='music'&&t.tone==='clear'&&t.shape!=='round'); // with two, both have to move alike
  if(!t){
   if(placeMusic.now){placeMusic.now='';native.music(0,0,0,0,'',0,0,0,0,false);beatHere(false)}
   return;
@@ -1252,7 +1253,7 @@ function drawScreens(){
  fill($('#spaces'),state.screens.map((_,i)=>`<button data-screen="${i}" aria-label="Pantalla ${i+1}" aria-pressed="${i===current}"></button>`).join(''));
  phone.classList.toggle('choosing',chosen.size>0);
  all('#strip .app').forEach(b=>b.toggleAttribute('data-chosen',chosen.has(b.closest('.cell').dataset.id+'|'+b.dataset.app)));
- drawWindows();drawEditing();dance(700);moveDrop();placeMusic();
+ drawWindows();drawEditing();dance(700);moveDrop();placeMusic();veilFrost();
 }
 // The page mark is a drop: it follows the swipe, thins as it stretches, resists, and then lets go and settles.
 const drop={head:0,tail:0,vh:0,vt:0,free:false,running:false,last:0,drag:null};
@@ -1419,7 +1420,7 @@ async function paint(){
  try{a=await analyze(src)}catch{toast('No se pudo mostrar este fondo. Elige otro.');return}
  if(src!==source(state))return;
  applyTheme(a);
- if(native)soften(src);
+ soften(src);
  if(native&&(settleFilm.of!==[state.media,state.wallpaper,speed(),!!film()].join())){settleFilm.of=[state.media,state.wallpaper,speed(),!!film()].join();settleFilm()}
  if(shown===src){roll(playable());return}
  const first=shown===null,paper=$('#paper');shown=src;
@@ -1439,17 +1440,37 @@ async function paint(){
 /** The blurred copy of a still wallpaper that glass tiles show. */
 async function soften(src){
  const shade=state.shade;
- if(soften.of===src+shade)return;
+ if(soften.of===src+shade){veilFrost();return}
  soften.of=src+shade;
  const img=await load(src),c=document.createElement('canvas');c.width=108;c.height=234;
  if(soften.of!==src+shade)return;
  const x=c.getContext('2d'),k=Math.max(c.width/img.width,c.height/img.height)*1.1,w=img.width*k,h=img.height*k;
  x.filter='blur(4px) saturate(1.3)';x.drawImage(img,(c.width-w)/2,(c.height-h)/2,w,h);
  x.filter='none';x.fillStyle=`rgb(0 0 0/${shade}%)`;x.fillRect(0,0,c.width,c.height);
+ soften.px=x.getImageData(0,0,c.width,c.height);veilFrost();
+ if(!native)return; // the browser blurs live
  phone.style.setProperty('--still',`url(${c.toDataURL('image/jpeg',.82)})`);
  phone.classList.add('still');
 }
 
+/** Frost darkens or lightens only as much as its text needs over the part of a still wallpaper behind it. */
+function veilFrost(){
+ const {data,width:W,height:H}=soften.px||{},dark=theme?.frostDark,live=native?1:dark?1.08:.68;
+ if(!data)return;
+ for(const n of state.screens.flat()){
+  const t=document.querySelector(`#strip .cell[data-id="${n.id}"] .tile.frost`);
+  if(!t)continue;
+  const f=frameOf(n),x0=within(Math.floor(f.x/phone.clientWidth*W),0,W-1),x1=within(Math.ceil((f.x+f.w)/phone.clientWidth*W),x0+1,W),y0=within(Math.floor(f.y/phone.clientHeight*H),0,H-1),y1=within(Math.ceil((f.y+f.h)/phone.clientHeight*H),y0+1,H);
+  let worst=dark?255:0;
+  for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
+   const i=(y*W+x)*4,v=Math.min(255,(data[i]*.2126+data[i+1]*.7152+data[i+2]*.0722)*live);
+   worst=dark?Math.min(worst,v):Math.max(worst,v);
+  }
+  // White text stays readable on gray 92 or darker, and black text on 142 or lighter, reflections included.
+  const need=dark?(142-worst)/(255-worst):1-92/worst;
+  t.style.setProperty('--own',`rgb(${dark?'255 255 255':'0 0 0'}/${within(need,0,1).toFixed(2)})`);
+ }
+}
 // Animated wallpapers: state.image holds a still frame for color and export; the original file plays on top.
 const media=new Map;
 const film=()=>state.wallpaper==='custom'&&speed()?media.get(state.media):undefined;

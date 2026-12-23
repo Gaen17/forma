@@ -1,6 +1,7 @@
 package dev.forma.launcher;
 
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.opengl.EGL14;
 import android.opengl.EGLConfig;
 import android.opengl.EGLContext;
@@ -12,6 +13,7 @@ import android.opengl.GLUtils;
 import android.util.Log;
 import android.view.Surface;
 
+import java.io.File;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
@@ -75,13 +77,14 @@ final class Ink {
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
     }
 
-    void show() {
-        EGL14.eglSwapBuffers(display, screen);
+    /** False when the surface is gone. */
+    boolean show() {
+        return EGL14.eglSwapBuffers(display, screen);
     }
 
-    void show(long nanos) {
+    boolean show(long nanos) {
         EGLExt.eglPresentationTimeANDROID(display, screen, nanos);
-        show();
+        return show();
     }
 
     void close() {
@@ -94,11 +97,13 @@ final class Ink {
     }
 
     /**
-     * Draws a picture over a whole surface, cropped, and lets go of it, so that a video can use the same surface later.
+     * Draws a picture over a whole surface, cropped, on its own thread, and lets go of it, so that a video can use the same surface later.
      * A canvas would keep it for good, and Android does not always make a new one.
      */
-    static void picture(Surface out, Bitmap image) {
+    static Thread picture(Surface out, File file) {
         Thread pen = new Thread(() -> {
+            Bitmap image = BitmapFactory.decodeFile(file.getPath());
+            if (image == null) return;
             Ink ink = new Ink();
             try {
                 ink.open(out, false, false, "#version 300 es\nin vec2 at;uniform vec2 part;out vec2 from;void main(){gl_Position=vec4(at,0.,1.);from=.5+vec2(at.x,-at.y)*.5*part;}",
@@ -120,11 +125,7 @@ final class Ink {
             }
         }, "Picture");
         pen.start();
-        try {
-            pen.join(2000);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
+        return pen;
     }
 
     private static int shader(int kind, String code) {

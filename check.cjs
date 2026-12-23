@@ -443,14 +443,14 @@ const {chromium} = require('playwright');
     // Frost covers every tile, stays readable on dark and light wallpapers, and steps back when a tile gets its own color.
     await p.locator('[data-tab=appearance]').click();
     await p.locator('[data-finish=frost]').click();
-    // The cached wallpaper is the second layer on still Frost tiles.
+    // The cached wallpaper is the last layer on still Frost tiles, under the reflections and the veil.
     const aligned = await p.locator('.tile.frost').first().evaluate(tile=>{
       const phone=document.querySelector('#phone'), sample=tile.cloneNode(false);
       sample.style.cssText='--hw:390px;--hh:844px;--hx:-12px;--hy:-42px';
       phone.classList.add('still');
       phone.append(sample);
       const css=getComputedStyle(sample);
-      const result=[css.backgroundSize.split(',')[1].trim(),css.backgroundPosition.split(',')[1].trim(),css.backdropFilter];
+      const result=[css.backgroundSize.split(',')[2].trim(),css.backgroundPosition.split(',')[2].trim(),css.backdropFilter];
       sample.remove();
       phone.classList.remove('still');
       return result;
@@ -805,6 +805,34 @@ const {chromium} = require('playwright');
     await n.evaluate(()=>set({screens:[[put(tile('battery'),0,0,4,3),put(tile('apps','frost',['Phone']),0,3,8,3)]]}));
     await n.waitForFunction(()=>phone.classList.contains('still'));
     assert.deepEqual(await n.evaluate(()=>[...document.querySelectorAll('#strip .tile')].map(t=>{const c=getComputedStyle(t);return [c.backdropFilter,c.backgroundImage.includes('data:image/jpeg'),!!t.style.getPropertyValue('--hw')]})),[['none',true,true],['none',true,true]]);
+
+    // Frost labels keep 4.5:1 wherever they fall, even when the wallpaper is half white and half black.
+    const before = await n.evaluate(()=>JSON.stringify(state)), low = {};
+    for (const [name,rows] of Object.entries({split:[['#fff',0,.564],['#111',.564,1]],flipped:[['#111',0,.5],['#fff',.5,1]],gray:[['#909090',0,1]],white:[['#fff',0,1]],black:[['#000',0,1]],stripes:Array.from({length:10},(_,i)=>[i%2?'#fff':'#000',i/10,(i+1)/10])})) {
+      await n.evaluate(async rows=>{
+        const c=document.createElement('canvas');c.width=390;c.height=844;const x=c.getContext('2d');
+        for(const [color,a,b] of rows){x.fillStyle=color;x.fillRect(0,a*844,390,(b-a)*844+1)}
+        set({...DEFAULTS,finish:'frost',shade:0,image:c.toDataURL(),media:null,wallpaper:'custom'});await paint();
+        for(let i=0;i<50&&soften.of!==source(state)+0;i++)await new Promise(r=>setTimeout(r,20));
+      },rows);
+      await n.waitForTimeout(900);
+      const spots = await n.evaluate(()=>[...document.querySelectorAll('#strip .page:first-child .tile.frost :is(.app,.text b,.text span)')].filter(e=>e.innerText).map(e=>{const r=document.createRange();r.selectNodeContents(e.querySelector('.app>span:last-child')||e);const b=[...r.getClientRects()].at(-1);return b&&[b.x,b.y,b.width,b.height,getComputedStyle(e).color,e.innerText]}).filter(b=>b&&b[2]>4));
+      await n.addStyleTag({content:'#hide{} .tile :is(span,b,svg,canvas,i){opacity:0!important}'}).then(h=>h.evaluate(e=>e.id='hidden'));
+      const shot = (await n.screenshot()).toString('base64');
+      await n.evaluate(()=>document.querySelector('#hidden').remove());
+      low[name] = await n.evaluate(async({shot,spots})=>{
+        const img=await load('data:image/png;base64,'+shot),c=document.createElement('canvas');c.width=img.width;c.height=img.height;const x=c.getContext('2d');x.drawImage(img,0,0);
+        const k=img.width/innerWidth,lin=v=>(v/=255)<=.04045?v/12.92:((v+.055)/1.055)**2.4,lum=(r,g,b)=>.2126*lin(r)+.7152*lin(g)+.0722*lin(b);let least=99,where='';
+        for(const [X,Y,W,H,color,text] of spots){
+          const ink=lum(...color.match(/[\d.]+/g).map(Number)),px=x.getImageData(X*k,Y*k,Math.max(1,W*k),Math.max(1,H*k)).data;
+          for(let i=0;i<px.length;i+=4){const l=lum(px[i],px[i+1],px[i+2]),r=(Math.max(l,ink)+.05)/(Math.min(l,ink)+.05);if(r<least){least=r;where=text}}
+        }
+        return [+least.toFixed(2),where,spots.length];
+      },{shot,spots});
+    }
+    if(process.env.SHOW)console.log(low);
+    assert.ok(Object.values(low).every(([ratio,,count])=>ratio>=4.5&&count>4),'Frost text stays readable: '+JSON.stringify(low));
+    await n.evaluate(s=>set(JSON.parse(s)),before);
 
     // Recents: nothing is sent until the user asks, and Android has the last word.
     assert.equal(await n.evaluate(()=>calls.some(c=>c[0]==='wallpaperPart')),false);

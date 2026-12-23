@@ -954,7 +954,7 @@ public class MainActivity extends Activity {
         /** All pieces are in. Without a video, the still image is the wallpaper. */
         @JavascriptInterface
         public void wallpaperDone(boolean video) {
-            if (!video && FormaWallpaper.film(MainActivity.this).exists() && !FormaWallpaper.film(MainActivity.this).delete()) Log.w(TAG, "Old wallpaper video stays");
+            if (!video) FormaWallpaper.dropFilm(MainActivity.this);
             main.post(FormaWallpaper::refresh);
             FormaWallpaper.prepare(MainActivity.this);
         }
