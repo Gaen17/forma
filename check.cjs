@@ -817,7 +817,7 @@ const {chromium} = require('playwright');
       },rows);
       await n.waitForTimeout(900);
       const spots = await n.evaluate(()=>[...document.querySelectorAll('#strip .page:first-child .tile.frost :is(.app,.text b,.text span)')].filter(e=>e.innerText).map(e=>{const r=document.createRange();r.selectNodeContents(e.querySelector('.app>span:last-child')||e);const b=[...r.getClientRects()].at(-1);return b&&[b.x,b.y,b.width,b.height,getComputedStyle(e).color,e.innerText]}).filter(b=>b&&b[2]>4));
-      await n.addStyleTag({content:'#hide{} .tile :is(span,b,svg,canvas,i){opacity:0!important}'}).then(h=>h.evaluate(e=>e.id='hidden'));
+      await n.evaluate(()=>document.head.append(Object.assign(document.createElement('style'),{id:'hidden',textContent:'.tile :is(span,b,svg,canvas,i){opacity:0!important}'})));
       const shot = (await n.screenshot()).toString('base64');
       await n.evaluate(()=>document.querySelector('#hidden').remove());
       low[name] = await n.evaluate(async({shot,spots})=>{
@@ -885,6 +885,17 @@ const {chromium} = require('playwright');
     await n.locator('#papers button').first().evaluate(b=>b.click());
     await n.waitForFunction(()=>!through()&&calls.at(-1)&&calls.some(c=>c.join()==='seeThrough,false'));
     assert.equal(await n.evaluate(()=>getComputedStyle($('#paper')).display),'block');
+    // Android suspends the page's own video after a while in another app. Back home it has to move again.
+    await n.evaluate(()=>{window.wallOn=false;wallpaperMoved()});
+    await n.locator('#file').setInputFiles({name:'loop.webm',mimeType:'video/webm',buffer:clip});
+    await n.waitForFunction(()=>{const v=document.querySelector('video.film');return v&&!v.paused&&v.readyState>2});
+    const runs = ()=>n.waitForFunction(()=>{const v=document.querySelector('video.film'),t=v?.currentTime;return v&&!v.paused&&new Promise(ok=>setTimeout(()=>ok(v.currentTime!==t),150))},null,{timeout:5000});
+    await n.evaluate(()=>{document.querySelector('video.film').pause();document.dispatchEvent(new Event('visibilitychange'))});
+    await runs();
+    // Even when the old player says it plays and never moves.
+    await n.evaluate(()=>{const v=document.querySelector('video.film');v.pause();v.play=()=>Promise.resolve();v.id='stuck';document.dispatchEvent(new Event('visibilitychange'))});
+    await n.waitForFunction(()=>!document.querySelector('#stuck'));await runs();
+    await n.evaluate(()=>{set({wallpaper:0,media:null});window.wallOn=true;wallpaperMoved()});
     // First time: choosing a video goes straight to Android's own confirmation.
     await n.evaluate(()=>{window.wallOn=false;ours=false;localStorage.removeItem('forma.system');calls.length=0});
     await n.locator('#file').setInputFiles({name:'loop2.webm',mimeType:'video/webm',buffer:clip});

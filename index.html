@@ -1542,6 +1542,16 @@ function roll(file){
  if(file.video&&native)el.ontimeupdate=()=>native.wallpaperAt(el.currentTime); // Recents continues from here
  el.src=file.url;$('#paper').after(el);
 }
+/** Android suspends a video that stays out of sight for a minute, and does not always start it again. */
+function wakeFilm(){
+ const v=$('video.film');
+ if(!v||document.hidden||covered())return;
+ const at=v.currentTime;
+ v.play().catch(()=>{});
+ clearTimeout(wakeFilm.timer);
+ wakeFilm.timer=setTimeout(()=>{if(v.isConnected&&!document.hidden&&!covered()&&v.currentTime===at){v.remove();roll(playable())}},900);
+}
+document.addEventListener('visibilitychange',wakeFilm);
 function keepMedia(id,blob){media.set(id,{id,blob,url:URL.createObjectURL(blob),video:blob.type.startsWith('video/')})}
 // Videos are too large for localStorage, so originals live in IndexedDB.
 function store(run){
