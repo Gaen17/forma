@@ -1,5 +1,6 @@
 package dev.forma.launcher;
 
+import android.graphics.Bitmap;
 import android.opengl.EGL14;
 import android.opengl.EGLConfig;
 import android.opengl.EGLContext;
@@ -7,6 +8,8 @@ import android.opengl.EGLDisplay;
 import android.opengl.EGLExt;
 import android.opengl.EGLSurface;
 import android.opengl.GLES20;
+import android.opengl.GLUtils;
+import android.util.Log;
 import android.view.Surface;
 
 import java.nio.ByteBuffer;
@@ -88,6 +91,40 @@ final class Ink {
         if (context != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, context);
         EGL14.eglReleaseThread(); // the display itself is shared with the rest of the app
         display = EGL14.EGL_NO_DISPLAY;
+    }
+
+    /**
+     * Draws a picture over a whole surface, cropped, and lets go of it, so that a video can use the same surface later.
+     * A canvas would keep it for good, and Android does not always make a new one.
+     */
+    static void picture(Surface out, Bitmap image) {
+        Thread pen = new Thread(() -> {
+            Ink ink = new Ink();
+            try {
+                ink.open(out, false, false, "#version 300 es\nin vec2 at;uniform vec2 part;out vec2 from;void main(){gl_Position=vec4(at,0.,1.);from=.5+vec2(at.x,-at.y)*.5*part;}",
+                        "#version 300 es\nprecision mediump float;uniform sampler2D image;in vec2 from;out vec4 color;void main(){color=vec4(texture(image,from).rgb,1.);}");
+                int[] size = ink.size(), texture = new int[1];
+                float want = size[0] / (float) Math.max(1, size[1]), have = image.getWidth() / (float) image.getHeight();
+                GLES20.glGenTextures(1, texture, 0);
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture[0]);
+                for (int filter : new int[]{GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_TEXTURE_MAG_FILTER}) GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, filter, GLES20.GL_LINEAR);
+                GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, image, 0);
+                GLES20.glViewport(0, 0, size[0], size[1]);
+                GLES20.glUniform2f(ink.uniform("part"), Math.min(1, want / have), Math.min(1, have / want));
+                ink.fill();
+                ink.show();
+            } catch (RuntimeException e) {
+                Log.w("Forma", "Cannot draw the wallpaper", e);
+            } finally {
+                ink.close();
+            }
+        }, "Picture");
+        pen.start();
+        try {
+            pen.join(2000);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private static int shader(int kind, String code) {

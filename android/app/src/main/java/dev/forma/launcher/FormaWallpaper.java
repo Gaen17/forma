@@ -6,9 +6,6 @@ import android.app.WallpaperManager;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.graphics.Canvas;
-import android.graphics.Paint;
-import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.media.MediaPlayer;
 import android.os.Handler;
@@ -139,7 +136,7 @@ public class FormaWallpaper extends WallpaperService {
     private final class Show extends Engine {
         private MediaPlayer player;
         private Projector projector;
-        private boolean ready, drawn, surface, looking;
+        private boolean ready, surface, looking;
         private final Handler main = new Handler(Looper.getMainLooper());
         private Scenes scenes;
         private int scene;
@@ -166,7 +163,6 @@ public class FormaWallpaper extends WallpaperService {
         public void onSurfaceCreated(SurfaceHolder holder) {
             super.onSurfaceCreated(holder);
             surface = true;
-            drawn = false;
             open();
         }
 
@@ -262,10 +258,7 @@ public class FormaWallpaper extends WallpaperService {
         private void reload() {
             release();
             notifyColorsChanged();
-            if (!surface) return;
-            // A surface used by a canvas cannot take a video, or the other way round: changing the format makes a new one.
-            if (drawn == film(FormaWallpaper.this).exists()) getSurfaceHolder().setFormat(drawn ? PixelFormat.RGBX_8888 : PixelFormat.RGBA_8888);
-            else open();
+            if (surface) open();
         }
 
         private void open() {
@@ -316,14 +309,8 @@ public class FormaWallpaper extends WallpaperService {
 
         private void draw() {
             Bitmap image = BitmapFactory.decodeFile(still(FormaWallpaper.this).getPath());
-            SurfaceHolder holder = getSurfaceHolder();
-            Canvas canvas = image == null ? null : holder.lockCanvas();
-            if (canvas == null) return;
-            drawn = true;
-            float k = Math.max(canvas.getWidth() / (float) image.getWidth(), canvas.getHeight() / (float) image.getHeight());
-            int w = Math.round(image.getWidth() * k), h = Math.round(image.getHeight() * k), x = (canvas.getWidth() - w) / 2, y = (canvas.getHeight() - h) / 2;
-            canvas.drawBitmap(image, null, new Rect(x, y, x + w, y + h), new Paint(Paint.FILTER_BITMAP_FLAG));
-            holder.unlockCanvasAndPost(canvas);
+            Surface out = getSurfaceHolder().getSurface();
+            if (image != null && out.isValid()) Ink.picture(out, image);
         }
 
         private void release() {
