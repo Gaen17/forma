@@ -163,6 +163,8 @@ public class MainActivity extends Activity {
         FrameLayout behind = new FrameLayout(this), root = new FrameLayout(this);
         widgets = new Widgets(this, behind, this::js);
         behind.setTranslationX(100_000); // the page shows pictures of these views; they must not show through it
+        beat = new Beat(this, here -> js("beatHere(" + here + ")"));
+        root.addView(beat); // behind the page, over the wallpaper
         root.addView(behind);
         root.addView(web);
         setContentView(root);
@@ -417,6 +419,9 @@ public class MainActivity extends Activity {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         Bitmap.createScaledBitmap(image, side, Math.max(1, side * image.getHeight() / Math.max(1, image.getWidth())), true).compress(Bitmap.CompressFormat.PNG, 100, bytes);
         art = bytes.toByteArray();
+        int least = Math.min(image.getWidth(), image.getHeight());
+        Bitmap soft = image.getConfig() == Bitmap.Config.HARDWARE ? image.copy(Bitmap.Config.ARGB_8888, false) : image;
+        picture = Bitmap.createScaledBitmap(Bitmap.createBitmap(soft, (soft.getWidth() - least) / 2, (soft.getHeight() - least) / 2, least, least), 72, 72, true).copy(Bitmap.Config.ARGB_8888, false);
         return ++artVersion;
     }
 
@@ -445,8 +450,12 @@ public class MainActivity extends Activity {
         return checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
     }
 
+    private Beat beat;
+    private boolean musicSeen = true;
+    private Bitmap picture; // the cover, small and square, for the native drawing
+
     private void listen() {
-        boolean want = sounding && resumed && canHear();
+        boolean want = sounding && resumed && musicSeen && canHear();
         if (want == (ear != null)) return;
         if (!want) {
             ear.release();
@@ -465,8 +474,12 @@ public class MainActivity extends Activity {
 
                 @Override
                 public void onFftDataCapture(Visualizer v, byte[] fft, int rate) {
-                    String levels = bands(fft);
-                    if (!levels.equals(SILENCE)) js("sound(" + levels + ")");
+                    float[] levels = bands(fft);
+                    float most = 0;
+                    for (float level : levels) most = Math.max(most, level);
+                    if (most < .02f) return;
+                    if (beat.placed()) beat.hear(levels);
+                    else js("sound(" + Arrays.toString(levels) + ")");
                 }
             }, Math.min(15_000, Visualizer.getMaxCaptureRate()), false, true); // in thousandths per second, about as often as the page draws
             ear.setEnabled(true);
@@ -478,19 +491,17 @@ public class MainActivity extends Activity {
     }
 
     /** Sixteen levels from 0 to 1, spaced the way ears hear pitch. */
-    private static final String SILENCE = bands(new byte[64]);
-
-    static String bands(byte[] fft) {
-        StringBuilder out = new StringBuilder("[");
-        int bins = fft.length / 2, count = 16;
-        for (int i = 0; i < count; i++) {
-            int from = (int) Math.pow(bins * .7, i / (double) count), to = Math.max(from + 1, (int) Math.pow(bins * .7, (i + 1) / (double) count));
+    static float[] bands(byte[] fft) {
+        int bins = fft.length / 2;
+        float[] out = new float[16];
+        for (int i = 0; i < out.length; i++) {
+            int from = (int) Math.pow(bins * .7, i / (double) out.length), to = Math.max(from + 1, (int) Math.pow(bins * .7, (i + 1) / (double) out.length));
             double peak = 0;
             for (int k = Math.max(1, from); k <= to && k < bins; k++) peak = Math.max(peak, Math.hypot(fft[2 * k], fft[2 * k + 1]));
             double level = Math.min(1, Math.log10(1 + peak * (1 + i * .12)) / 2.1);
-            out.append(i == 0 ? "" : ",").append(String.format(java.util.Locale.ROOT, "%.2f", level * level));
+            out[i] = Math.round(level * level * 100) / 100f;
         }
-        return out.append("]").toString();
+        return out;
     }
 
     @Override
@@ -935,6 +946,24 @@ public class MainActivity extends Activity {
             if (!video && FormaWallpaper.film(MainActivity.this).exists() && !FormaWallpaper.film(MainActivity.this).delete()) Log.w(TAG, "Old wallpaper video stays");
             main.post(FormaWallpaper::refresh);
             FormaWallpaper.prepare(MainActivity.this);
+        }
+
+        /** Where Android may draw the music itself, in page pixels; no width when it may not. */
+        @JavascriptInterface
+        public void music(float x, float y, float w, float h, String look, int color, float a, float b, float c, boolean cover) {
+            safely(() -> {
+                float d = getResources().getDisplayMetrics().density;
+                beat.place(Math.round(x * d), Math.round(y * d), Math.round(w * d), Math.round(h * d), look, color, a, b, c, d, cover ? picture : null);
+            });
+        }
+
+        /** Whether a music drawing is in sight. Without one, nothing listens. */
+        @JavascriptInterface
+        public void musicSeen(boolean on) {
+            main.post(() -> {
+                musicSeen = on;
+                listen();
+            });
         }
 
         /** Shows Android's wallpaper behind the page, or an opaque window. */

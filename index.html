@@ -1016,6 +1016,34 @@ function paintCover(ctx,w,h,t,e,share,b){
  }
  ctx.globalAlpha=share;ctx.drawImage(c,(w-side)/2,(h-side)/2,side,side);
 }
+/** On the phone, over a video, Android draws the music of a free tile itself: each drawing in the page repaints all of it.
+    The page draws whenever tiles move, are edited or covered, and while there is no sound to follow. */
+let androidDraws=false;
+function placeMusic(){
+ if(!native)return;
+ clearTimeout(placeMusic.timer);
+ const seen=!document.hidden&&(!$('#mini').hidden||!covered()&&screen().some(t=>t.kind==='music'));
+ if(seen!==placeMusic.seen)native.musicSeen(placeMusic.seen=seen);
+ const t=seen&&through()&&!covered()&&!arranging&&!hold?.mode&&!lift?.up&&!windows.length&&speed()&&screen().find(t=>t.kind==='music'&&t.tone==='clear'&&t.shape!=='round');
+ if(!t){
+  if(placeMusic.now){placeMusic.now='';native.music(0,0,0,0,'',0,0,0,0,false);beatHere(false)}
+  return;
+ }
+ // A page that just arrived is still sliding.
+ placeMusic.timer=setTimeout(()=>{
+  const beat=strip.querySelector(`.cell[data-id="${t.id}"] .beat`),r=beat?.getBoundingClientRect();
+  if(!r?.width)return;
+  const [R,G,B]=getComputedStyle(beat).color.match(/[\d.]+/g).map(Number),srgb=getComputedStyle(beat).color.startsWith('rgb'),k=srgb?1:255;
+  const args=[r.x,r.y,r.width,r.height,t.look,Math.round(R*k)<<16|Math.round(G*k)<<8|Math.round(B*k),song.a,song.b,song.c,!!song.cover],now=args.join()+song.art;
+  if(now!==placeMusic.now){placeMusic.now=now;native.music(...args)}
+ },placeMusic.now?0:speed()+60);
+}
+/** Android took the drawing over, or gave it back. */
+function beatHere(on){
+ androidDraws=on;
+ all('#strip .beat').forEach(b=>b.style.visibility=on?'hidden':'');
+ dance(100);
+}
 let energy=playing?1:0,time=2,ticking=false,until=0,last=0;
 /** Keeps the music drawings moving while there is something to show, and lets them rest otherwise. */
 function dance(ms=0){
@@ -1032,7 +1060,7 @@ function danceStep(now){
   const own=c.closest('#mini');
   if(!own)c.t=(c.t??2)+(still?0:Math.min(dt,80)/1000*energy);
   // On the phone, a cover only moves with sound it can hear: an invented rhythm looks like flicker and is the costliest drawing.
-  const rest=native&&!own&&c.dataset.look==='cover'&&song.cover&&!hearing();
+  const rest=native&&!own&&(androidDraws||c.dataset.look==='cover'&&song.cover&&!hearing());
   c.e=still?energy:(c.e??0)+((rest?0:energy)-(c.e??0))*Math.min(1,dt/180);
   c.rest=rest&&c.e<.01;
   drawBeat(c,own?time:c.t,own?1:c.rest?0:c.e,dt);
@@ -1180,7 +1208,7 @@ function drawScreens(){
  fill($('#spaces'),state.screens.map((_,i)=>`<button data-screen="${i}" aria-label="Pantalla ${i+1}" aria-pressed="${i===current}"></button>`).join(''));
  phone.classList.toggle('choosing',chosen.size>0);
  all('#strip .app').forEach(b=>b.toggleAttribute('data-chosen',chosen.has(b.closest('.cell').dataset.id+'|'+b.dataset.app)));
- drawWindows();drawEditing();dance(700);moveDrop();
+ drawWindows();drawEditing();dance(700);moveDrop();placeMusic();
 }
 // The page mark is a drop: it follows the swipe, thins as it stretches, resists, and then lets go and settles.
 const drop={head:0,tail:0,vh:0,vt:0,free:false,running:false,last:0,drag:null};
@@ -1407,6 +1435,7 @@ function inkFree(){
   // A margin around the turning point keeps the ink from jumping back and forth.
   t.dataset.over=light>(t.dataset.over==='bright'?.19:.25)?'bright':'dark';
  }
+ placeMusic();
 }
 /** Says once, after giving Android time to start it, that the chosen wallpaper is not running. */
 function warnStopped(wait=8000){
@@ -2049,7 +2078,7 @@ strip.addEventListener('pointermove',e=>{
   if(Math.hypot(dx,dy)<9)return;
   clearTimeout(hold.timer);
   if(arranging&&hold.cell&&(hold.ready||hold.cell.dataset.id===picked)){hold.mode='swap';hold.cell.classList.add('lifted');drawEditing()}
-  else if(Math.abs(dx)>Math.abs(dy)){hold.mode='pan';strip.classList.add('still')}
+  else if(Math.abs(dx)>Math.abs(dy)){hold.mode='pan';strip.classList.add('still');placeMusic()}
   else{
    const t=!arranging&&hold.cell&&leaves(screen()).find(l=>l.id===hold.cell.dataset.id);
    hold.mode=t?.kind==='host'&&shots[t.widget]?.scroll?'scroll':'pull'; // a list inside a widget scrolls by itself

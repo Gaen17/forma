@@ -625,7 +625,7 @@ const {chromium} = require('playwright');
       window.Native={wallpaperStopped:()=>!!window.stopped,apps:()=>JSON.stringify([...real,...more].map(t=>({id:t.split('|')[0],name:t.split('|')[1]}))),design:()=>design,wallpaperOn:()=>!!window.wallOn,wallpaperPart:(...a)=>{calls.push(['wallpaperPart',...a]);return true},widgetIds:()=>JSON.stringify(window.placed||[]),widgets:()=>JSON.stringify([
         {id:'com.brave.browser/.W1',app:'com.brave.browser',name:'Buscador',about:'',w:4,h:1},{id:'com.brave.browser/.W2',app:'com.brave.browser',name:'Accesos',about:'',w:2,h:2},
         {id:'x.evil/.W',app:'x.evil',name:'<img src=x onerror=window.pwned=2>',about:'',w:2,h:2}]),defaults:()=>JSON.stringify({clock:'app.n1',browser:'com.brave.browser'})};
-      for(const k of ['askSound','addWidget','keepWidgets','sizeWidget','touchWidget','chooseWallpaper','seeThrough','wallpaperDone','wallpaperAt','open','openPlayer','batterySettings','info','playPause','askMusicAccess','toggle','save','bars'])window.Native[k]=(...a)=>calls.push([k,...a]);
+      for(const k of ['askSound','addWidget','keepWidgets','sizeWidget','touchWidget','chooseWallpaper','seeThrough','wallpaperDone','wallpaperAt','music','musicSeen','open','openPlayer','batterySettings','info','playPause','askMusicAccess','toggle','save','bars'])window.Native[k]=(...a)=>calls.push([k,...a]);
     },shipped);
     await n.route('https://forma.local/**', r=>r.fulfill({contentType:'image/png',body:Buffer.alloc(0)}));
     await n.goto(url);
