@@ -1447,28 +1447,36 @@ async function soften(src){
  const x=c.getContext('2d'),k=Math.max(c.width/img.width,c.height/img.height)*1.1,w=img.width*k,h=img.height*k;
  x.filter='blur(4px) saturate(1.3)';x.drawImage(img,(c.width-w)/2,(c.height-h)/2,w,h);
  x.filter='none';x.fillStyle=`rgb(0 0 0/${shade}%)`;x.fillRect(0,0,c.width,c.height);
- soften.px=x.getImageData(0,0,c.width,c.height);veilFrost();
+ soften.px=x.getImageData(0,0,c.width,c.height);soften.turn=(soften.turn||0)+1;veilFrost();
  if(!native)return; // the browser blurs live
  phone.style.setProperty('--still',`url(${c.toDataURL('image/jpeg',.82)})`);
  phone.classList.add('still');
 }
 
+const LIGHT=Float32Array.from({length:256},(_,v)=>(v/=255)<=.04045?v/12.92:((v+.055)/1.055)**2.4);
 /** Frost darkens or lightens only as much as its text needs over the part of a still wallpaper behind it. */
 function veilFrost(){
- const {data,width:W,height:H}=soften.px||{},dark=theme?.frostDark,live=native?1:dark?1.08:.68;
+ const {data,width:W,height:H}=soften.px||{},dark=!!theme?.frostDark,live=native?1:dark?1.08:.68;
  if(!data)return;
  for(const n of state.screens.flat()){
   const t=document.querySelector(`#strip .cell[data-id="${n.id}"] .tile.frost`);
   if(!t)continue;
   const f=frameOf(n),x0=within(Math.floor(f.x/phone.clientWidth*W),0,W-1),x1=within(Math.ceil((f.x+f.w)/phone.clientWidth*W),x0+1,W),y0=within(Math.floor(f.y/phone.clientHeight*H),0,H-1),y1=within(Math.ceil((f.y+f.h)/phone.clientHeight*H),y0+1,H);
-  let worst=dark?255:0;
-  for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
-   const i=(y*W+x)*4,v=Math.min(255,(data[i]*.2126+data[i+1]*.7152+data[i+2]*.0722)*live);
-   worst=dark?Math.min(worst,v):Math.max(worst,v);
-  }
-  // White text stays readable on gray 92 or darker, and black text on 142 or lighter, reflections included.
-  const need=dark?(142-worst)/(255-worst):1-92/worst;
-  t.style.setProperty('--own',`rgb(${dark?'255 255 255':'0 0 0'}/${within(need,0,1).toFixed(2)})`);
+  const key=[soften.turn,dark,x0,x1,y0,y1].join();
+  if(t.veiled===key)continue; // tiles move often, their wallpaper rarely changes
+  t.veiled=key;
+  // Contrast depends on the light of the mixed color, not on its bytes: magenta is far brighter than a gray of the same average.
+  const fine=a=>{
+   const mix=v=>LIGHT[Math.min(255,v*live*(1-a)+(dark?255*a:0)+.5)|0];
+   for(let y=y0;y<y1;y+=2)for(let x=x0;x<x1;x+=2){
+    const i=(y*W+x)*4,light=.2126*mix(data[i])+.7152*mix(data[i+1])+.0722*mix(data[i+2]);
+    if(dark?light<.27:light>.1)return false; // leaves room for the reflections, down to 4.5:1
+   }
+   return true;
+  };
+  let low=0,high=1;
+  if(fine(0))high=0;else for(let i=0;i<7;i++){const a=(low+high)/2;if(fine(a))high=a;else low=a}
+  t.style.setProperty('--own',`rgb(${dark?'255 255 255':'0 0 0'}/${high.toFixed(3)})`);
  }
 }
 // Animated wallpapers: state.image holds a still frame for color and export; the original file plays on top.
@@ -2480,7 +2488,7 @@ async function pushWallpaper(){
   ctx.drawImage(img,(1080-img.width*k)/2,(2340-img.height*k)/2,img.width*k,img.height*k);
   if(!native.wallpaperPart(false,c.toDataURL('image/jpeg',.92).split(',')[1],true,true))return false;
   if(video)for(let at=0,step=1.5*2**20;at<clip.blob.size;at+=step)if(!native.wallpaperPart(true,await base64(clip.blob.slice(at,at+step)),!at,at+step>=clip.blob.size))return false;
-  native.wallpaperDone(video);
+  if(native.wallpaperDone(video)===false)return false;
   sent=key;
   try{localStorage.setItem('forma.system',key)}catch{/* same */}
   return true;

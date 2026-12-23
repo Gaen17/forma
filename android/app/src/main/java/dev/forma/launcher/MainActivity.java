@@ -953,10 +953,11 @@ public class MainActivity extends Activity {
 
         /** All pieces are in. Without a video, the still image is the wallpaper. */
         @JavascriptInterface
-        public void wallpaperDone(boolean video) {
-            if (!video) FormaWallpaper.dropFilm(MainActivity.this);
+        public boolean wallpaperDone(boolean video) {
+            boolean fine = video || FormaWallpaper.dropFilm(MainActivity.this);
             main.post(FormaWallpaper::refresh);
             FormaWallpaper.prepare(MainActivity.this);
+            return fine;
         }
 
         /** Where Android may draw the music itself, in page pixels; no width when it may not. */

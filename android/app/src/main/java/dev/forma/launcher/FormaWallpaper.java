@@ -71,10 +71,11 @@ public class FormaWallpaper extends WallpaperService {
         return part.renameTo(film(c));
     }
 
-    /** From now on the wallpaper is the still picture. */
-    static synchronized void dropFilm(Context c) {
+    /** From now on the wallpaper is the still picture. False when the old video could not be deleted. */
+    static synchronized boolean dropFilm(Context c) {
         choice++;
         for (File file : new File[]{film(c), scenes(c)}) if (file.exists() && !file.delete()) Log.w("Forma", "Cannot delete " + file.getName());
+        return !film(c).exists();
     }
 
     /** Prepares the video in the background, unless it was done before. The original plays until then. */

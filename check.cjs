@@ -808,7 +808,7 @@ const {chromium} = require('playwright');
 
     // Frost labels keep 4.5:1 wherever they fall, even when the wallpaper is half white and half black.
     const before = await n.evaluate(()=>JSON.stringify(state)), low = {};
-    for (const [name,rows] of Object.entries({split:[['#fff',0,.564],['#111',.564,1]],flipped:[['#111',0,.5],['#fff',.5,1]],gray:[['#909090',0,1]],white:[['#fff',0,1]],black:[['#000',0,1]],stripes:Array.from({length:10},(_,i)=>[i%2?'#fff':'#000',i/10,(i+1)/10])})) {
+    for (const [name,rows] of Object.entries({split:[['#fff',0,.564],['#111',.564,1]],flipped:[['#111',0,.5],['#fff',.5,1]],gray:[['#909090',0,1]],magenta:[['#ff00ff',0,1]],red:[['#ff4040',0,1]],yellow:[['#ffe000',0,1]],lime:[['#20e040',0,1]],cyan:[['#00d0ff',0,1]],blue:[['#2030ff',0,1]],violet:[['#9040ff',0,1]],clash:[['#ff00ff',0,.4],['#00ff60',.4,.7],['#2030ff',.7,1]],white:[['#fff',0,1]],black:[['#000',0,1]],stripes:Array.from({length:10},(_,i)=>[i%2?'#fff':'#000',i/10,(i+1)/10])})) {
       await n.evaluate(async rows=>{
         const c=document.createElement('canvas');c.width=390;c.height=844;const x=c.getContext('2d');
         for(const [color,a,b] of rows){x.fillStyle=color;x.fillRect(0,a*844,390,(b-a)*844+1)}

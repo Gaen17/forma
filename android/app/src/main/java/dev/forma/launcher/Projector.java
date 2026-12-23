@@ -114,8 +114,8 @@ final class Projector {
             return;
         }
         int[] colors = colors();
-        ink.show(film.getTimestamp());
-        each.drawn(colors, film.getTimestamp());
+        // A frame that did not reach the encoder is not reported: the wait for it ends the work.
+        if (ink.show(film.getTimestamp())) each.drawn(colors, film.getTimestamp());
     }
 
     /** A small picture to read colors from. */
