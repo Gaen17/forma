@@ -13,16 +13,20 @@ import android.graphics.Rect;
 import android.media.MediaPlayer;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.service.wallpaper.WallpaperService;
 import android.util.Log;
 import android.view.PixelCopy;
 import android.view.Surface;
 import android.view.SurfaceHolder;
+import android.view.WindowManager;
 
 import java.io.File;
 import java.io.IOException;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArraySet;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Forma's wallpaper for the rest of the phone: Recents, app transitions, and the lock screen. It plays the same video or
@@ -34,14 +38,14 @@ public class FormaWallpaper extends WallpaperService {
     private static volatile Watcher watcher;
     private static final int GLANCE = 78, EVERY = 200;
 
-    /** Receives a tiny, square picture of the whole wallpaper a few times a second, for the glass on the home screen. */
+    /** Receives the colors of the wallpaper, 9 by 19, when they change, for the glass on the home screen. */
     interface Watcher {
-        void seen(Bitmap picture);
+        void seen(int[] colors);
     }
 
     static void watch(Watcher who) {
         watcher = who;
-        for (Show show : shown) show.glance();
+        for (Show show : shown) show.look();
     }
 
     static File still(Context c) {
@@ -50,6 +54,48 @@ public class FormaWallpaper extends WallpaperService {
 
     static File film(Context c) {
         return new File(c.getFilesDir(), "wallpaper.film");
+    }
+
+    /** What the preparation learned about the video. Empty when it could not be prepared, so it is not tried again. */
+    private static File scenes(Context c) {
+        return new File(c.getFilesDir(), "wallpaper.colors");
+    }
+
+    private static final ExecutorService lab = Executors.newSingleThreadExecutor();
+
+    /** A new picture or video takes the place of the old one. */
+    static synchronized boolean replace(Context c, File part, boolean video) {
+        if (video && scenes(c).exists() && !scenes(c).delete()) return false;
+        return part.renameTo(video ? film(c) : still(c));
+    }
+
+    /** Prepares the video in the background, unless it was done before. The original plays until then. */
+    static void prepare(Context any) {
+        Context c = any.getApplicationContext();
+        lab.execute(() -> {
+            File film = film(c), scenes = scenes(c), out = new File(film.getPath() + ".new"), notes = new File(scenes.getPath() + ".new");
+            if (!film.exists() || scenes.exists()) return;
+            long made = film.lastModified(), began = SystemClock.elapsedRealtime();
+            Rect screen = c.getSystemService(WindowManager.class).getMaximumWindowMetrics().getBounds();
+            boolean fine = false;
+            try {
+                FilmPrep.run(film, out, Math.min(screen.width(), screen.height()), Math.max(screen.width(), screen.height())).write(notes);
+                fine = true;
+            } catch (IOException e) {
+                Log.w("Forma", "The video stays as it is", e);
+            }
+            synchronized (FormaWallpaper.class) {
+                if (film.lastModified() != made) return; // another one was chosen meanwhile, and its own turn comes next
+                try {
+                    if (fine) fine = out.renameTo(film) && notes.renameTo(scenes);
+                    else if (!scenes.createNewFile()) Log.w("Forma", "Already noted");
+                } catch (IOException e) {
+                    Log.w("Forma", "Cannot note the video", e);
+                }
+            }
+            Log.i("Forma", "Video prepared: " + fine + " in " + (SystemClock.elapsedRealtime() - began) + " ms");
+            if (fine) new Handler(Looper.getMainLooper()).post(FormaWallpaper::refresh);
+        });
     }
 
     private static volatile Runnable changed;
@@ -95,7 +141,10 @@ public class FormaWallpaper extends WallpaperService {
         private Projector projector;
         private boolean ready, drawn, surface, looking;
         private final Handler main = new Handler(Looper.getMainLooper());
-        private final Runnable again = this::glance;
+        private Scenes scenes;
+        private int scene;
+        private int[] glass;
+        private long glassAt;
         private final Bitmap glance = Bitmap.createBitmap(GLANCE, GLANCE, Bitmap.Config.ARGB_8888);
 
         @Override
@@ -141,7 +190,7 @@ public class FormaWallpaper extends WallpaperService {
             if (visible) {
                 if (Math.abs(position - player.getCurrentPosition()) > EVERY) player.seekTo(position, MediaPlayer.SEEK_CLOSEST);
                 player.start();
-                glance();
+                look();
             } else {
                 player.pause();
                 position = player.getCurrentPosition(); // continue from here, not from the page's last video
@@ -154,10 +203,33 @@ public class FormaWallpaper extends WallpaperService {
             return image == null ? null : WallpaperColors.fromBitmap(image);
         }
 
-        /** Copies the current frame, scaled down by the graphics chip, while someone is watching. */
+        /** Tells the watcher the colors on screen, now and at each change. */
+        private void look() {
+            main.removeCallbacks(next); // never two rounds at once
+            scene = -1;
+            glass = null;
+            follow();
+        }
+
+        private void follow() {
+            Watcher who = watcher;
+            if (who == null || !ready || !isVisible() || isPreview()) return;
+            if (scenes == null) {
+                glance();
+                return;
+            }
+            int at = player.getCurrentPosition(), now = scenes.at(at);
+            if (now != scene) who.seen(scenes.colors(now));
+            scene = now;
+            // The position is only right to a few milliseconds, so it looks just after the change.
+            main.postDelayed(next, Math.max(20, scenes.wait(now, at, player.getDuration()) + 8));
+        }
+
+        private final Runnable next = this::follow;
+
+        /** Without notes, copies the current frame, scaled down by the graphics chip. */
         private void glance() {
-            main.removeCallbacks(again); // never two rounds at once
-            if (looking || watcher == null || !ready || !isVisible() || isPreview()) return;
+            if (looking) return;
             looking = true;
             Surface from = getSurfaceHolder().getSurface();
             if (!from.isValid()) {
@@ -169,8 +241,18 @@ public class FormaWallpaper extends WallpaperService {
                     looking = false;
                     Watcher who = watcher;
                     if (who == null || !ready) return;
-                    if (result == PixelCopy.SUCCESS) who.seen(glance);
-                    main.postDelayed(again, EVERY);
+                    if (result == PixelCopy.SUCCESS) {
+                        // Halving step by step averages every pixel; one big jump would take thin moving lines for changes.
+                        Bitmap small = Bitmap.createScaledBitmap(Bitmap.createScaledBitmap(Bitmap.createScaledBitmap(glance, 39, 39, true), 18, 19, true), Scenes.ACROSS, Scenes.DOWN, true);
+                        int[] now = new int[Scenes.ACROSS * Scenes.DOWN];
+                        small.getPixels(now, 0, Scenes.ACROSS, 0, 0, Scenes.ACROSS, Scenes.DOWN);
+                        if (Scenes.turned(now, glass, SystemClock.uptimeMillis() - glassAt)) {
+                            glass = now;
+                            glassAt = SystemClock.uptimeMillis();
+                            who.seen(now);
+                        }
+                    }
+                    main.postDelayed(next, EVERY);
                 }, main);
             } catch (IllegalArgumentException e) {
                 looking = false; // The surface went away between the check and the copy; the next video starts it again.
@@ -192,24 +274,28 @@ public class FormaWallpaper extends WallpaperService {
                 return;
             }
             MediaPlayer next = new MediaPlayer();
-            Projector wall = new Projector(getSurfaceHolder().getSurface(), () -> main.post(() -> {
+            Rect frame = getSurfaceHolder().getSurfaceFrame();
+            scenes = Scenes.read(scenes(FormaWallpaper.this));
+            // A prepared video already has the shape of the screen, so Android can play it with no drawing in between.
+            boolean fits = scenes != null && Math.abs(scenes.width * (float) frame.height() / (scenes.height * (float) frame.width()) - 1) < .02f;
+            Projector wall = fits ? null : new Projector(getSurfaceHolder().getSurface(), () -> main.post(() -> {
                 if (player == next) fall();
             }));
             player = next;
             projector = wall;
             try {
                 next.setDataSource(film(FormaWallpaper.this).getPath());
-                next.setSurface(wall.input);
+                next.setSurface(wall == null ? getSurfaceHolder().getSurface() : wall.input);
                 next.setLooping(true);
                 next.setVolume(0, 0);
                 next.setOnPreparedListener(p -> {
                     ready = true;
-                    wall.shape(p.getVideoWidth(), p.getVideoHeight());
+                    if (wall != null) wall.shape(p.getVideoWidth(), p.getVideoHeight());
                     p.seekTo(position, MediaPlayer.SEEK_CLOSEST);
                     if (isVisible()) p.start();
-                    glance();
+                    look();
                 });
-                next.setOnVideoSizeChangedListener((p, w, h) -> wall.shape(w, h));
+                if (wall != null) next.setOnVideoSizeChangedListener((p, w, h) -> wall.shape(w, h));
                 next.setOnErrorListener((p, what, extra) -> {
                     Log.w("Forma", "Wallpaper video failed: " + what + " " + extra);
                     if (player == p) fall();
@@ -242,6 +328,7 @@ public class FormaWallpaper extends WallpaperService {
 
         private void release() {
             ready = false;
+            main.removeCallbacks(this.next);
             if (player != null) player.release();
             player = null;
             if (projector != null) projector.release();

@@ -75,6 +75,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.LinkedHashMap;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.HashMap;
 import java.util.ArrayList;
@@ -166,6 +168,7 @@ public class MainActivity extends Activity {
         setContentView(root);
         launcher.registerCallback(packages, main);
         FormaWallpaper.follow(() -> js("wallpaperMoved()"));
+        FormaWallpaper.prepare(this);
         web.loadUrl(ORIGIN + "index.html");
     }
 
@@ -419,38 +422,21 @@ public class MainActivity extends Activity {
 
     // ---------- One video: Android's wallpaper plays it and this window lets it through
 
-    private int[] glass;
-
-    private long glassAt;
-
-    /** The average difference between two pictures, from 0 to 255: a cut gives 60 or more, movement inside a scene 1 to 6. */
-    private static int change(int[] a, int[] b) {
-        if (b == null) return 255;
-        int sum = 0;
-        for (int i = 0; i < a.length; i++) {
-            for (int shift = 0; shift < 24; shift += 8) sum += Math.abs((a[i] >> shift & 255) - (b[i] >> shift & 255));
+    /** Pictures for the glass by their colors. A video repeats, so each one is made once. */
+    private final Map<Integer, String> glass = new LinkedHashMap<>(16, .75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Entry<Integer, String> oldest) {
+            return size() > 64;
         }
-        return sum / (a.length * 3);
-    }
+    };
 
     private void watch() {
-        glass = null;
-        FormaWallpaper.watch(through && resumed ? picture -> {
-            // Halving step by step averages every pixel; one big jump would pick a few, and thin moving lines would look like changes.
-            Bitmap small = Bitmap.createScaledBitmap(Bitmap.createScaledBitmap(Bitmap.createScaledBitmap(picture, 39, 39, true), 18, 19, true), 9, 19, true);
-            int[] now = new int[9 * 19];
-            small.getPixels(now, 0, 9, 0, 0, 9, 19);
-            // Repainting the glass is costly: a new scene shows at once, small movements inside it at most once a second.
-            int change = change(now, glass);
-            long time = SystemClock.uptimeMillis();
-            if (change < 1 || change < 7 && time - glassAt < 1000) return;
-            glass = now;
-            glassAt = time;
-            Bitmap soft = Bitmap.createScaledBitmap(small, 36, 78, true);
+        FormaWallpaper.watch(through && resumed ? colors -> js(glass.computeIfAbsent(Arrays.hashCode(colors), key -> {
+            Bitmap soft = Bitmap.createScaledBitmap(Bitmap.createBitmap(colors, Scenes.ACROSS, Scenes.DOWN, Bitmap.Config.ARGB_8888), 36, 78, true);
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
             soft.compress(Bitmap.CompressFormat.JPEG, 82, bytes);
-            js("seen('data:image/jpeg;base64," + Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP) + "')");
-        } : null);
+            return "seen('data:image/jpeg;base64," + Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP) + "')";
+        })) : null);
     }
 
     // ---------- Sound: loudness by pitch of what the phone is playing, only while the home screen shows a song
@@ -940,7 +926,7 @@ public class MainActivity extends Activity {
                 Log.e(TAG, "Cannot keep wallpaper", e);
                 return false;
             }
-            return !last || part.renameTo(file);
+            return !last || FormaWallpaper.replace(MainActivity.this, part, video);
         }
 
         /** All pieces are in. Without a video, the still image is the wallpaper. */
@@ -948,6 +934,7 @@ public class MainActivity extends Activity {
         public void wallpaperDone(boolean video) {
             if (!video && FormaWallpaper.film(MainActivity.this).exists() && !FormaWallpaper.film(MainActivity.this).delete()) Log.w(TAG, "Old wallpaper video stays");
             main.post(FormaWallpaper::refresh);
+            FormaWallpaper.prepare(MainActivity.this);
         }
 
         /** Shows Android's wallpaper behind the page, or an opaque window. */

@@ -1388,9 +1388,10 @@ function playable(){return through()?undefined:film()}
 let haze=null;
 /** A few hundred pixels of the video, from Android. */
 function seen(src){
- const img=new Image;
- img.onload=()=>{haze=img;if(through()){phone.style.setProperty('--haze',`url(${src})`);inkFree()}};
- img.src=src;
+ const known=seen.known??=new Map,img=known.get(src)||new Image,show=()=>{haze=img;if(through()){phone.style.setProperty('--haze',`url(${src})`);inkFree()}};
+ if(img.complete&&img.src)show();else{img.onload=show;img.src=src}
+ if(known.size>64)known.clear(); // a video repeats, so its few pictures stay decoded
+ known.set(src,img);
 }
 /** Light or dark ink for every free tile, by the brightness of the scene behind it. */
 function inkFree(){
