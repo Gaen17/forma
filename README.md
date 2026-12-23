@@ -1,3 +1,5 @@
+# Forma · Launcher para Android
+
 <p align="center"><img src="docs/cover.svg" alt="Forma, un launcher para Android que toma los colores de tu fondo" width="100%"></p>
 
 <p align="center">
@@ -5,14 +7,13 @@
   <a href="https://github.com/Gaen17/forma/releases/latest"><b>Descargar el APK</b></a>
 </p>
 
-Forma es una pantalla de inicio para Android. Toma los colores de tu fondo, dibuja sus widgets con puntos y deja que armes cada pantalla con el dedo. Nació para el Galaxy S24 FE, inspirada en Nothing OS, Niagara y los escritorios de Hyprland con Matugen.
+**Tu fondo elige los colores. Tú decides dónde va cada widget.** Prueba Forma en el navegador antes de instalarla. Puedes cambiar el fondo, mover los mosaicos y guardar tu diseño. La demo usa datos de ejemplo.
 
-<table>
-<tr>
-<td width="300"><img src="docs/demo.webp" alt="Demostración: los colores cambian con el fondo, se abre la lista de apps y se mueve un widget" width="280"></td>
-<td>
+**Android 13 o posterior** · Probado en Galaxy S24 FE · [Instalación y permisos](#instalación) · [Gestos](#gestos)
 
-### Qué hace
+En el editor de escritorio, pulsa **Tab** y luego **Enter** para ir directamente a Personalización. Usa **Tab** para recorrer los controles y las flechas para ajustar los deslizadores.
+
+## Qué hace
 
 - **Colores del fondo.** La paleta, los íconos y los widgets salen de tu imagen, GIF o video.
 - **Pantallas libres.** Una cuadrícula de 8 × 14: mueve, estira y lleva widgets de una pantalla a otra.
@@ -22,9 +23,12 @@ Forma es una pantalla de inicio para Android. Toma los colores de tu fondo, dibu
 - **Letras en las esquinas.** Mantén una esquina inferior y desliza para buscar una app por su inicial.
 - **Video como fondo.** Un solo reproductor para el inicio y Recientes, con letras que se aclaran u oscurecen según la escena.
 
-</td>
-</tr>
-</table>
+<details>
+<summary>Ver la demo animada de la interfaz</summary>
+
+<img src="docs/demo.webp" alt="La paleta cambia al elegir otro fondo. Después se abre la lista de apps y se arrastra un widget en la cuadrícula." width="280">
+
+</details>
 
 ## Capturas
 
@@ -59,11 +63,11 @@ Necesitas Android 13 o posterior. Está probada solo en un Galaxy S24 FE con And
 
 ### Permisos
 
-Forma no pide acceso a internet, así que nada sale de tu celular.
+Forma no solicita permiso de internet. Los permisos de música son opcionales.
 
 | Permiso | Para qué | ¿Obligatorio? |
 |---|---|:---:|
-| Acceso a notificaciones | Saber qué canción suena. No lee tus mensajes. | No |
+| Acceso a notificaciones | Mostrar la canción activa. Android concede acceso a las notificaciones al activar esta función. | No |
 | Micrófono | Así llama Android a medir el sonido que emite el celular. No graba. | No |
 | Vibración y estado del wifi | Respuesta al tocar y accesos rápidos | Automáticos |
 

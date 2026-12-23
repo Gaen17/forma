@@ -32,6 +32,15 @@ const {chromium} = require('playwright');
       const palette = ()=>el('#palette').innerHTML();
       const tiles = ()=>el('.page').nth(0).locator('.cell').count();
       const customize = async ()=>{if(mobile){await click('#dialR');await click('#customize');await p.waitForTimeout(100)}};
+      if(!mobile){
+        await p.getByRole('link',{name:'Ir a personalización'}).focus();
+        await p.keyboard.press('Enter');
+        assert.equal(await p.evaluate(()=>document.activeElement.id),'settings');
+        await p.keyboard.press('Tab');
+        assert.equal(await p.evaluate(()=>document.activeElement.dataset.tab),'appearance');
+        assert.equal(await el('[data-tab=feel]').getAttribute('aria-controls'),'feel');
+        await p.evaluate(()=>{document.activeElement.blur();scrollTo(0,0)});
+      }
       await fit();
       await p.screenshot({path:`evidence/${mobile?'mobile':'desktop'}.png`,fullPage:true});
       await p.keyboard.press('Tab');
@@ -84,6 +93,13 @@ const {chromium} = require('playwright');
         await customize();
         await p.screenshot({path:'evidence/mobile-style.png'});
       }
+      const surface = el('details:has([data-finish]) summary');
+      assert.equal(await surface.count(),1);
+      await surface.press('Enter');
+      assert.equal(await el('[data-finish=frost]').isVisible(),false);
+      await surface.press('Space');
+      assert.ok(await el('[data-finish=frost]').isVisible());
+      assert.equal(await el('#appearance').evaluate(e=>e.scrollWidth<=e.clientWidth),true);
       const initial = await palette();
       await click('#papers button:nth-child(2)');
       assert.notEqual(await palette(),initial);
@@ -427,6 +443,19 @@ const {chromium} = require('playwright');
     // Frost covers every tile, stays readable on dark and light wallpapers, and steps back when a tile gets its own color.
     await p.locator('[data-tab=appearance]').click();
     await p.locator('[data-finish=frost]').click();
+    // The cached wallpaper is the second layer on still Frost tiles.
+    const aligned = await p.locator('.tile.frost').first().evaluate(tile=>{
+      const phone=document.querySelector('#phone'), sample=tile.cloneNode(false);
+      sample.style.cssText='--hw:390px;--hh:844px;--hx:-12px;--hy:-42px';
+      phone.classList.add('still');
+      phone.append(sample);
+      const css=getComputedStyle(sample);
+      const result=[css.backgroundSize.split(',')[1].trim(),css.backgroundPosition.split(',')[1].trim(),css.backdropFilter];
+      sample.remove();
+      phone.classList.remove('still');
+      return result;
+    });
+    assert.deepEqual(aligned,['390px 844px','-12px -42px','none']);
     const contrast = async (label)=>{
       const tile = page(0).locator('.tile.frost:has([data-app=Spotify])');
       const shot = await tile.screenshot({path:`evidence/frost-${label}.png`});
